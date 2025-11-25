@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sonic Sphere | 3D Audio Visualizer</title>
+    <style>
+        :root {
+            --primary: #00f2ff;
+            --bg: #000000;
+            --text: #ffffff;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 1rem;
+            /* Reduced padding to allow controls to go lower */
+            background: radial-gradient(circle at center, transparent 0%, rgba(0, 0, 0, 0.2) 100%);
+        }
+
+        .controls {
+            pointer-events: auto;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+            padding: 2rem 2rem 1rem 2rem;
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto 1rem auto;
+            /* Reduced bottom margin to 1rem */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+
+        .controls.hidden {
+            opacity: 0;
+            transform: translateY(20px);
+            pointer-events: none;
+        }
+
+        .controls-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+        }
+
+        .controls-main {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            width: 100%;
+            margin-top: 0.5rem;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #7000ff, var(--primary));
+            border: none;
+            color: white;
+            padding: 0.6rem 1.2rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: filter 0.2s ease, transform 0.1s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+
+        .btn:hover {
+            filter: brightness(1.2);
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        input[type="file"] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        #status {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            pointer-events: auto;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            background: linear-gradient(to right, #fff, #aaa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 30px rgba(255, 255, 255, 0.1);
+        }
+
+        p {
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 2rem;
+        }
+
+        #audio-element {
+            display: none;
+        }
+
+        .track-info {
+            flex-grow: 1;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1rem;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Sliders */
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]:focus {
+            outline: none;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -5px;
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        .time-display {
+            font-family: monospace;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.9rem;
+            min-width: 100px;
+            text-align: right;
+        }
+
+        .volume-control {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            width: 100px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+            padding: 1.5rem;
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            pointer-events: auto;
+            z-index: 3;
+        }
+
+        .sidebar h3 {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 0.5rem;
+        }
+
+        .color-picker {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 0.5rem;
+        }
+
+        .color-picker label {
+            font-size: 0.8rem;
+            width: 80px;
+        }
+
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            overflow: hidden;
+            cursor: pointer;
+            padding: 0;
+            background: none;
+        }
+
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 0.5rem;
+            cursor: pointer;
+        }
+
+        .checkbox-wrapper input {
+            cursor: pointer;
+        }
+
+        .checkbox-wrapper span {
+            font-size: 0.8rem;
+        }
+
+        #error-log {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: red;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            z-index: 9999;
+            display: none;
+            max-width: 300px;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+</head>
+
+<body>
+
+    <div id="error-log"></div>
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <div id="status">
+            <h1>SONIC SPHERE</h1>
+            <p>Upload an audio file to begin the visualization</p>
+            <div class="file-input-wrapper">
+                <button class="btn" style="font-size: 1rem; padding: 1rem 2rem;">Select Audio File</button>
+                <input type="file" id="file-input" accept="audio/*">
+            </div>
+        </div>
+
+        <div class="sidebar hidden" id="sidebar">
+            <h3>Customization</h3>
+            <div class="color-picker">
+                <label>Main Color</label>
+                <input type="color" id="color-a" value="#00f2ff">
+            </div>
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="rgb-mode">
+                <span>RGB Mode</span>
+            </label>
+        </div>
+
+        <div class="controls hidden" id="controls">
+            <div class="controls-top">
+                <div class="track-info" id="track-name">No Track Playing</div>
+                <div class="file-input-wrapper">
+                    <button class="btn" style="background: rgba(255,255,255,0.1);">Change Song</button>
+                    <input type="file" id="change-file-input" accept="audio/*">
+                </div>
+            </div>
+
+            <div class="slider-container">
+                <span id="current-time" class="time-display" style="min-width: 40px; text-align: left;">0:00</span>
+                <input type="range" id="seek-bar" value="0" min="0" max="100" step="0.1">
+                <span id="total-time" class="time-display" style="min-width: 40px; text-align: right;">0:00</span>
+            </div>
+
+            <div class="controls-main">
+                <button class="btn" id="play-pause-btn" style="min-width: 80px;">Pause</button>
+
+                <div class="volume-control">
+                    <span style="font-size: 0.8rem;">VOL</span>
+                    <input type="range" id="volume-bar" value="1" min="0" max="1" step="0.01">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <audio id="audio-element"></audio>
+
+    <script>
+        // Error logging
+        window.onerror = function (msg, url, lineNo, columnNo, error) {
+            const log = document.getElementById('error-log');
+            log.style.display = 'block';
+            log.innerHTML += `Error: ${msg} <br> Line: ${lineNo} <br>`;
+            return false;
+        };
+
+        // --- Configuration ---
+        const CONFIG = {
+            sphereDetail: 100,
+            baseRadius: 15,
+            deformationScale: 5,
+            colorA: new THREE.Color(0x00f2ff),
+            rgbMode: false,
+            starCount: 3000
+        };
+
+        // --- Globals ---
+        let scene, camera, renderer, composer;
+        let sphere, geometry, originalPositions;
+        let stars, starGeo;
+        let audioContext, analyser, dataArray, source;
+        let isPlaying = false;
+        let animationId;
+
+        // --- DOM Elements ---
+        const fileInput = document.getElementById('file-input');
+        const changeFileInput = document.getElementById('change-file-input');
+        const audioElement = document.getElementById('audio-element');
+        const statusDiv = document.getElementById('status');
+        const controlsDiv = document.getElementById('controls');
+        const sidebarDiv = document.getElementById('sidebar');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const trackNameDiv = document.getElementById('track-name');
+        const seekBar = document.getElementById('seek-bar');
+        const volumeBar = document.getElementById('volume-bar');
+        const currentTimeSpan = document.getElementById('current-time');
+        const totalTimeSpan = document.getElementById('total-time');
+        const colorAInput = document.getElementById('color-a');
+        const rgbModeInput = document.getElementById('rgb-mode');
+
+        // --- Initialization ---
+        function init() {
+            try {
+                // Scene
+                scene = new THREE.Scene();
+                scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+                // Camera
+                camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.z = 45;
+
+                // Renderer
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                renderer.toneMapping = THREE.ReinhardToneMapping;
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                // Controls
+                const controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+
+                // Lighting
+                const ambientLight = new THREE.AmbientLight(0x404040);
+                scene.add(ambientLight);
+
+                const pointLight = new THREE.PointLight(0xffffff, 1);
+                pointLight.position.set(20, 20, 20);
+                scene.add(pointLight);
+
+                // Sphere
+                geometry = new THREE.IcosahedronGeometry(CONFIG.baseRadius, 10);
+                originalPositions = geometry.attributes.position.array.slice();
+
+                const material = new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    wireframe: true,
+                    roughness: 0.4,
+                    metalness: 0.9,
+                    emissive: 0x000000,
+                });
+
+                sphere = new THREE.Mesh(geometry, material);
+                sphere.position.y = 5;
+                scene.add(sphere);
+
+                // Starfield
+                createStarfield();
+
+                // Post-processing
+                const renderScene = new THREE.RenderPass(scene, camera);
+                const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+                bloomPass.threshold = 0;
+                bloomPass.strength = 1.5;
+                bloomPass.radius = 0.5;
+
+                composer = new THREE.EffectComposer(renderer);
+                composer.addPass(renderScene);
+                composer.addPass(bloomPass);
+
+                // Event Listeners
+                window.addEventListener('resize', onWindowResize);
+                fileInput.addEventListener('change', handleFileUpload);
+                changeFileInput.addEventListener('change', handleFileUpload);
+                playPauseBtn.addEventListener('click', togglePlayPause);
+
+                // Audio Element Events
+                audioElement.addEventListener('ended', () => {
+                    playPauseBtn.textContent = 'Replay';
+                    isPlaying = false;
+                });
+
+                audioElement.addEventListener('timeupdate', updateProgress);
+                audioElement.addEventListener('loadedmetadata', () => {
+                    seekBar.max = audioElement.duration;
+                    totalTimeSpan.textContent = formatTime(audioElement.duration);
+                });
+
+                // Input Events
+                seekBar.addEventListener('input', () => {
+                    audioElement.currentTime = seekBar.value;
+                });
+
+                volumeBar.addEventListener('input', () => {
+                    audioElement.volume = volumeBar.value;
+                });
+
+                colorAInput.addEventListener('input', (e) => {
+                    CONFIG.colorA.set(e.target.value);
+                });
+
+                rgbModeInput.addEventListener('change', (e) => {
+                    CONFIG.rgbMode = e.target.checked;
+                });
+
+                animate();
+                console.log("Initialization complete");
+            } catch (e) {
+                console.error(e);
+                document.getElementById('error-log').style.display = 'block';
+                document.getElementById('error-log').innerHTML += `Init Error: ${e.message}`;
+            }
+        }
+
+        function createStarTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32;
+            canvas.height = 32;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 32, 32);
+            const texture = new THREE.CanvasTexture(canvas);
+            return texture;
+        }
+
+        function createStarfield() {
+            starGeo = new THREE.BufferGeometry();
+            const positions = new Float32Array(CONFIG.starCount * 3);
+
+            for (let i = 0; i < CONFIG.starCount; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 600;
+                positions[i * 3 + 1] = (Math.random() - 0.5) * 600;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 600;
+            }
+
+            starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const starMat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.7,
+                transparent: true,
+                map: createStarTexture(), // Use the generated circular texture
+                alphaTest: 0.5
+            });
+
+            stars = new THREE.Points(starGeo, starMat);
+            scene.add(stars);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+
+        function updateProgress() {
+            seekBar.value = audioElement.currentTime;
+            currentTimeSpan.textContent = formatTime(audioElement.currentTime);
+        }
+
+        // --- Audio Handling ---
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            try {
+                // UI Updates
+                statusDiv.style.opacity = '0';
+                statusDiv.style.pointerEvents = 'none';
+                controlsDiv.classList.remove('hidden');
+                sidebarDiv.classList.remove('hidden');
+                trackNameDiv.textContent = file.name;
+                playPauseBtn.textContent = 'Pause';
+
+                // Audio Setup
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+
+                const objectUrl = URL.createObjectURL(file);
+                audioElement.src = objectUrl;
+
+                if (!source) {
+                    source = audioContext.createMediaElementSource(audioElement);
+                    analyser = audioContext.createAnalyser();
+                    analyser.fftSize = 2048;
+                    source.connect(analyser);
+                    analyser.connect(audioContext.destination);
+
+                    dataArray = new Uint8Array(analyser.frequencyBinCount);
+                }
+
+                audioElement.play()
+                    .then(() => { isPlaying = true; })
+                    .catch(err => {
+                        console.error("Playback failed:", err);
+                    });
+            } catch (e) {
+                console.error(e);
+                alert("Error handling file: " + e.message);
+            }
+        }
+
+        function togglePlayPause() {
+            if (audioElement.paused) {
+                audioElement.play();
+                playPauseBtn.textContent = 'Pause';
+                isPlaying = true;
+            } else {
+                audioElement.pause();
+                playPauseBtn.textContent = 'Play';
+                isPlaying = false;
+            }
+        }
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Starfield Animation
+            if (stars) {
+                stars.rotation.y += 0.0005;
+                stars.rotation.z += 0.0002;
+            }
+
+            if (sphere) {
+                let bass = 0;
+
+                if (analyser && isPlaying) {
+                    analyser.getByteFrequencyData(dataArray);
+                    bass = dataArray[10];
+
+                    // Reverted to slow, constant rotation
+                    sphere.rotation.y += 0.002;
+                    sphere.rotation.z += 0.001;
+
+                    const positions = geometry.attributes.position.array;
+                    const count = positions.length / 3;
+
+                    // Color Logic
+                    if (CONFIG.rgbMode) {
+                        const time = performance.now() * 0.001;
+                        const hue = (time * 0.2) % 1;
+                        const bassShift = (bass / 255) * 0.1;
+
+                        sphere.material.color.setHSL(hue + bassShift, 0.8, 0.5);
+                        sphere.material.emissive.setHSL(hue + bassShift + 0.5, 0.8, 0.5);
+                    } else {
+                        // Single color mode
+                        sphere.material.color.copy(CONFIG.colorA);
+                        // Pulse emissive with bass
+                        const pulse = (bass / 255) * 0.5;
+                        sphere.material.emissive.copy(CONFIG.colorA).multiplyScalar(pulse);
+                    }
+
+                    // Deformation
+                    for (let i = 0; i < count; i++) {
+                        const x = originalPositions[i * 3];
+                        const y = originalPositions[i * 3 + 1];
+                        const z = originalPositions[i * 3 + 2];
+
+                        const freqIndex = (i * 7) % (dataArray.length / 2);
+                        const freqValue = dataArray[freqIndex];
+
+                        const vector = new THREE.Vector3(x, y, z).normalize();
+                        const displacement = (freqValue / 255) * CONFIG.deformationScale;
+
+                        positions[i * 3] = x + vector.x * displacement;
+                        positions[i * 3 + 1] = y + vector.y * displacement;
+                        positions[i * 3 + 2] = z + vector.z * displacement;
+                    }
+
+                    geometry.attributes.position.needsUpdate = true;
+                } else {
+                    // Idle rotation
+                    sphere.rotation.y += 0.002;
+                    sphere.rotation.z += 0.001;
+                }
+            }
+
+            if (composer) composer.render();
+        }
+
+        // Start
+        init();
+
+    </script>
+</body>
+
+</html>
